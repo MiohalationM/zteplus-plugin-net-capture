@@ -1,4 +1,4 @@
-package main
+package applet
 
 import (
 	"bufio"
@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/netip"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +23,7 @@ type Config struct {
 
 func (c *Config) check() error {
 	if c.Iface == "" {
-		c.Iface = "br0"
+		c.Iface = lanBridge()
 	}
 	if c.Seconds == 0 {
 		c.Seconds = 60
@@ -152,7 +153,7 @@ func (d directory) read(r io.Reader, arp bool) {
 		}
 		a, m, h := v[2], v[1], v[3]
 		if arp {
-			if len(v) < 6 || !strings.HasPrefix(v[5], "br") || v[2] == "0x0" {
+			if len(v) < 6 || !isLANBridge(v[5]) || v[2] == "0x0" {
 				continue
 			}
 			a, m, h = v[0], v[3], ""
@@ -181,7 +182,7 @@ func (d directory) label(p *Packet, client string) {
 	a, m := p.Src, p.SM
 	_, src := d[a]
 	_, dst := d[p.Dst]
-	if client != "" && (client == p.Dst || client == p.DM) || client == "" && !src && (dst || net.ParseIP(p.Dst).IsPrivate() && !net.ParseIP(a).IsPrivate() || strings.HasPrefix(p.Iface, "br") && p.Dir == "out" && !net.ParseIP(p.Dst).IsMulticast()) {
+	if client != "" && (client == p.Dst || client == p.DM) || client == "" && !src && (dst || net.ParseIP(p.Dst).IsPrivate() && !net.ParseIP(a).IsPrivate() || isLANBridge(p.Iface) && p.Dir == "out" && !net.ParseIP(p.Dst).IsMulticast()) {
 		a, m = p.Dst, p.DM
 	}
 	if a == "0.0.0.0" {
@@ -194,7 +195,7 @@ func (d directory) label(p *Packet, client string) {
 	if p.Host != "" && m == p.SM {
 		v.Name = p.Host
 	}
-	if (len(d) < 512 || d[a].IP != "") && (net.ParseIP(a).IsPrivate() || p.Host != "" || strings.HasPrefix(p.Iface, "br")) {
+	if (len(d) < 512 || d[a].IP != "") && (net.ParseIP(a).IsPrivate() || p.Host != "" || isLANBridge(p.Iface)) {
 		d[a] = v
 	}
 	p.Device = a
@@ -214,11 +215,44 @@ type engine struct {
 	sync.Mutex
 	Status
 	ring
-	stop  context.CancelFunc
-	done  chan struct{}
-	open  func(Config) (PacketSource, error)
-	dir   directory
-	alert func()
+	stop    context.CancelFunc
+	done    chan struct{}
+	open    func(Config) (PacketSource, error)
+	dir     directory
+	alert   func()
+	summary *summaryReporter
+}
+
+func (e *engine) buildSummary() summaryPayload {
+	e.Lock()
+	s := e.Status
+	maxBytes := e.ring.maxBytes
+	e.Unlock()
+	state := "idle"
+	label := "空闲"
+	if s.Running {
+		state = "running"
+		label = "抓包中"
+	}
+	iface := s.Config.Iface
+	if iface == "" {
+		iface = lanBridge()
+	}
+	pct := 0
+	if maxBytes > 0 && s.Bytes > 0 {
+		pct = min(100, s.Bytes*100/maxBytes)
+	}
+	return summaryPayload{
+		Text: fmt.Sprintf("%s（%s）· %d 包 · 异常 %d · 环 %d%%", label, iface, s.Total, s.Issues, pct),
+		Metrics: map[string]string{
+			"state":      state,
+			"iface":      iface,
+			"packets":    strconv.Itoa(s.Total),
+			"ring_pct":   fmt.Sprintf("%d%%", pct),
+			"ring_bytes": strconv.Itoa(s.Bytes),
+			"issues":     strconv.Itoa(s.Issues),
+		},
+	}
 }
 
 func (e *engine) start(c Config) error {
@@ -226,12 +260,13 @@ func (e *engine) start(c Config) error {
 		return err
 	}
 	e.Lock()
-	defer e.Unlock()
 	if e.Running {
+		e.Unlock()
 		return errors.New("已有抓包任务")
 	}
 	s, err := e.open(c)
 	if err != nil {
+		e.Unlock()
 		return err
 	}
 	if e.dir == nil {
@@ -242,7 +277,10 @@ func (e *engine) start(c Config) error {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(c.Seconds)*time.Second)
 	e.stop = cancel
 	e.done = make(chan struct{})
+	sum := e.summary
+	e.Unlock()
 	go e.run(ctx, s, c)
+	sum.trigger()
 	return nil
 }
 func (e *engine) halt() {
@@ -258,13 +296,16 @@ func (e *engine) halt() {
 }
 func (e *engine) reset() bool {
 	e.Lock()
-	defer e.Unlock()
 	if e.Running {
+		e.Unlock()
 		return false
 	}
 	e.ring = ring{}
 	e.Status = Status{Session: e.Session + 1}
 	e.dir = directory{}
+	sum := e.summary
+	e.Unlock()
+	sum.trigger()
 	return true
 }
 func (e *engine) run(ctx context.Context, s PacketSource, c Config) {
@@ -276,7 +317,9 @@ func (e *engine) run(ctx context.Context, s PacketSource, c Config) {
 		e.Running = false
 		e.Reason = reason
 		close(e.done)
+		sum := e.summary
 		e.Unlock()
+		sum.trigger()
 	}()
 	t := tracker{}
 	dev, domains := map[string]int{}, map[string]int{}
@@ -324,7 +367,9 @@ func (e *engine) run(ctx context.Context, s PacketSource, c Config) {
 				e.TopDomain = p.Domain
 			}
 		}
+		sum := e.summary
 		e.Unlock()
+		sum.trigger()
 		if c.Notify && !sent && (p.Issue == "RST" || p.Proto == "DNS" && p.response && p.Issue != "") {
 			for len(burst) > 0 && p.At.Sub(burst[0]) > 10*time.Second {
 				burst = burst[1:]

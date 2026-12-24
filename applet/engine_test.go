@@ -1,4 +1,4 @@
-package main
+package applet
 
 import (
 	"bytes"
@@ -42,6 +42,12 @@ func TestLimits(t *testing.T) {
 	if c.check() != nil || c.Iface != "br0" || c.MiB != 4 || c.Seconds != 60 || c.Limit != 4000 {
 		t.Fatal(c)
 	}
+	t.Setenv("RPKG_LAN_BRIDGE", "br-lan")
+	cBridge := Config{}
+	if cBridge.check() != nil || cBridge.Iface != "br-lan" {
+		t.Fatal(cBridge)
+	}
+	t.Setenv("RPKG_LAN_BRIDGE", "")
 	for _, x := range []Config{{Limit: 8001}, {MiB: 9}, {Seconds: 301}, {Client: "bogus"}, {Protocol: "bad"}, {Dir: "?"}, {Port: 65536}} {
 		if x.check() == nil {
 			t.Fatal(x)
@@ -96,15 +102,16 @@ func TestDirectory(t *testing.T) {
 func TestAPI(t *testing.T) {
 	dir := t.TempDir()
 	t.Setenv("RPKG_DATA_DIR", dir)
+	addr := adminAddr()
 	e, s := fake()
-	h := e.handler()
+	h := e.handler(addr)
 	call := func(path, body string, code int) []byte {
 		t.Helper()
 		method := "GET"
 		if body != "" {
 			method = "POST"
 		}
-		req := httptest.NewRequest(method, "http://"+address+"/api/"+path, strings.NewReader(body))
+		req := httptest.NewRequest(method, "http://"+addr+"/api/"+path, strings.NewReader(body))
 		req.Header.Set("X-Capture", "1")
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, req)
@@ -152,7 +159,7 @@ func TestNoFlashAndCSP(t *testing.T) {
 	if !bytes.Contains(html, []byte("/api/v1/rpkg-sdk/bridge.js")) || !bytes.Contains(html, []byte("/api/v1/rpkg-sdk/theme.css")) || regexp.MustCompile(`(?i)<script\s*>|\son\w+\s*=|https?://|javascript:`).Match(html) {
 		t.Fatal("CSP")
 	}
-	for _, file := range []string{"main.go", "engine.go", "capture_linux.go", "../../bin/run.sh", "../../scripts/status.sh"} {
+	for _, file := range []string{"main.go", "engine.go", "capture_linux.go", "summary.go", "../bin/run.sh", "../scripts/status.sh"} {
 		b, err := os.ReadFile(file)
 		if err != nil || regexp.MustCompile(`RPKG_DATA_DIR|os\.(Create|WriteFile|OpenFile)|/Plugin/|ip_forward`).Match(b) {
 			t.Fatal(file, err)

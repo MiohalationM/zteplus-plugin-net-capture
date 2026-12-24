@@ -12,7 +12,7 @@ ZTEPlus ARM64 独立服务插件，MIT 许可。使用纯 Go 标准库、Linux A
 
 ## 使用
 
-从宿主导入 net-capture-arm64.rpkg，启动服务后进入「抓包分析」。后台仅绑定 127.0.0.1:9118，界面由宿主通过 /api/v1/rpkg-ui/net-capture/ 同源反代。服务启动时不会自动抓包。
+从宿主导入 `net-capture-arm64.rpkg`（或配合 `zteplus-box` 使用精简壳版 `net-capture-arm64-shared.rpkg`），启动服务后进入「抓包分析」。后台默认仅绑定 `127.0.0.1:9122`（自动遵循 `RPKG_ADMIN_PORT`），默认局域网桥接接口遵循 `RPKG_LAN_BRIDGE`（未设置时回退 `br0`），界面由宿主通过 `/api/v1/rpkg-ui/net-capture/` 同源反代。服务启动时不会自动抓包；检测到 `RPKG_HOST_API` / `RPKG_HOST_TOKEN` 时自动非阻塞上报摘要（旧版宿主自动跳过）。
 
 1. 选择 br0、具体网卡或 any，按需选择设备或手填 IP / MAC。下拉列表尝试合并桥接口 ARP、常见 dnsmasq 租约、DHCP 与 mDNS 观察值。设备名可能缺失或由客户端自报，不能作为身份凭证。
 2. 开始后，连接透视按推断的设备汇总协议、域名、包数、流量和异常。逐包分析每页展示 100 条，选中一行可查看协议树和完整帧 Hex / ASCII。方向表示网卡收发。上方参数决定保留哪些包，下方筛选只改变显示。
@@ -32,7 +32,9 @@ ZTEPlus ARM64 独立服务插件，MIT 许可。使用纯 Go 标准库、Linux A
 ```sh
 export ZTEPLUS_ROOT=/path/to/zteplus
 bash verify.sh
-bash pack.sh
+bash pack.sh                  # 独立版（兼容 v2.0.x 与 v2.1+，可选复用 zteplus-box）
+bash pack.sh --shared         # 精简壳版（需 v2.1.0+ 与 zteplus-box）
+bash pack.sh --all /tmp/out   # 同时打包双变体到指定目录
 ```
 
 verify.sh 强制禁用签名，执行静态检查、合成报文及本机回环测试、两次打包与逐字节比较。pack.sh 默认输出 dist/net-capture 和 dist/net-capture-arm64.rpkg，若同时提供 RPKG_SIGN_KEY 和 RPKG_PUB_KEY 路径则使用宿主工具签名并交叉验签。发布密钥应置于项目外。路由器启动脚本校验解压后的 cksum，原子替换 tmpfs 中的可执行文件。校验和仅用于缓存和完整性检查，不能替代发行签名。

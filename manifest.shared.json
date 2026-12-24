@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "id": "net-capture",
+  "name": "全屋抓包分析",
+  "version": "1.1.0",
+  "revision": 2,
+  "min_host_version": "2.1.0",
+  "author": "ZTEPlus Official",
+  "description": "按设备观察局域网协议、域名与异常，短时内存抓包并导出 PCAP。",
+  "arch": "arm64",
+  "kind": "service",
+  "entry": "bin/run.sh",
+  "restart": "on_failure",
+  "memory_mb": 64,
+  "cpu_affinity": "non_cpu0",
+  "privileged": true,
+  "host_api": [
+    "notify",
+    "network:read",
+    "summary:write"
+  ],
+  "requires_pkg": {
+    "id": "zteplus-box",
+    "min_version": "2.1.0",
+    "repo": "MiohalationM/zteplus-plugin-box"
+  },
+  "web_ui": {
+    "port": 9122,
+    "path": "/",
+    "mount": "menu",
+    "title": "抓包分析"
+  },
+  "actions": [
+    {
+      "id": "status",
+      "label": "查看抓包状态",
+      "command": "scripts/status.sh",
+      "timeout_s": 10
+    }
+  ],
+  "mcp": {
+    "expose_status": true
+  }
+}

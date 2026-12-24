@@ -1,7 +1,36 @@
 #!/bin/sh
 set -eu
 umask 077
-cd "${RPKG_PKG_DIR:?}/bin"
+
+SCRIPT_DIR="${0%/*}"
+if [ "${SCRIPT_DIR}" = "$0" ]; then SCRIPT_DIR="."; fi
+PKG_DIR="${RPKG_PKG_DIR:-$(CDPATH= cd -- "${SCRIPT_DIR}/.." && pwd)}"
+LISTEN_ADDR="127.0.0.1:${RPKG_ADMIN_PORT:-9122}"
+
+# 1. Prefer RPKG v1.1 requires_pkg runtime binary (zteplus-box).
+if [ -n "${RPKG_DEP_BIN:-}" ] && [ -x "$RPKG_DEP_BIN" ] && "$RPKG_DEP_BIN" --has net-capture >/dev/null 2>&1; then
+  export GOMEMLIMIT="${GOMEMLIMIT:-42MiB}" GOMAXPROCS="${GOMAXPROCS:-1}"
+  exec "$RPKG_DEP_BIN" net-capture --listen "$LISTEN_ADDR"
+fi
+# 2. Prefer compact host binary with built-in pure-stdlib applets.
+if [ -n "${RPKG_BUILTIN_BOX:-}" ] && [ -x "$RPKG_BUILTIN_BOX" ] && "$RPKG_BUILTIN_BOX" --applet --has net-capture >/dev/null 2>&1; then
+  export GOMEMLIMIT="${GOMEMLIMIT:-42MiB}" GOMAXPROCS="${GOMAXPROCS:-1}"
+  exec "$RPKG_BUILTIN_BOX" --applet net-capture --listen "$LISTEN_ADDR"
+fi
+# 3. Prefer host-provided shared multi-call binary.
+if [ -n "${RPKG_SHARED_BOX:-}" ] && [ -x "$RPKG_SHARED_BOX" ] && "$RPKG_SHARED_BOX" --has net-capture >/dev/null 2>&1; then
+  export GOMEMLIMIT="${GOMEMLIMIT:-42MiB}" GOMAXPROCS="${GOMAXPROCS:-1}"
+  exec "$RPKG_SHARED_BOX" net-capture --listen "$LISTEN_ADDR"
+fi
+
+# 4. Standalone fallback: decompress bin/net-capture.xz into tmpfs cache.
+src="${PKG_DIR}/bin/net-capture.xz"
+if [ ! -f "$src" ]; then
+  echo "net-capture: missing payload ${src} (thin-shell package requires zteplus-box runtime or ZTEPlus v2.1+ built-in runtime)" >&2
+  exit 1
+fi
+
+cd "${PKG_DIR}/bin"
 cache_dir="${RPKG_RUNTIME_DIR:?}/cache"
 mkdir -p "$cache_dir"
 dst="$cache_dir/net-capture"
@@ -48,5 +77,5 @@ if [ "$need_unpack" -eq 1 ]; then
   mv -f "$tmp" "$dst"
 fi
 
-export GOMEMLIMIT=42MiB GOMAXPROCS=1
-exec "$dst"
+export GOMEMLIMIT="${GOMEMLIMIT:-42MiB}" GOMAXPROCS="${GOMAXPROCS:-1}"
+exec "$dst" --listen "$LISTEN_ADDR"
