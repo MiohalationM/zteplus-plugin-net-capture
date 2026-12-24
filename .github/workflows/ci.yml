@@ -1,0 +1,25 @@
+name: Offline verification
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: plugin
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: MiohalationM/zteplus
+          path: host
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: host/src/zteplus/go.mod
+          cache: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: ZTEPLUS_ROOT="$PWD/host" bash plugin/verify.sh

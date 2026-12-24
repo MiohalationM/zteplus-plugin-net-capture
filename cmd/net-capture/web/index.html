@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>全屋抓包分析</title>
+<link rel="stylesheet" href="/api/v1/rpkg-sdk/theme.css">
+<link rel="stylesheet" href="app.css">
+<script src="/api/v1/rpkg-sdk/bridge.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body><main class="stack">
+<section class="card stack">
+<div class="row between wrap"><h1>全屋抓包分析</h1><span class="badge muted" id="state">连接中</span></div>
+<form id="capture" class="stack">
+<fieldset id="controls">
+<label>网卡<select id="Iface"><option>br0</option></select></label>
+<label>局域网设备<select id="devices"><option value="">全部设备</option></select></label>
+<label>IP 或 MAC<input id="Client" placeholder="不限"></label>
+<label>协议<select id="Protocol"><option value="">全部</option><option>TCP</option><option>UDP</option><option>ICMP</option><option>DNS</option></select></label>
+<label>端口<input id="Port" type="number" min="1" max="65535" placeholder="不限"></label>
+<label>域名包含<input id="Keyword" maxlength="253" placeholder="不限"></label>
+<label>网卡方向<select id="Dir"><option value="">双向</option><option value="in">接收</option><option value="out">发送</option></select></label>
+<label>时长 · 秒<input type="number" id="Seconds" value="60" min="1" max="300" required></label>
+<label>内存 · MiB<input type="number" id="MiB" value="4" min="1" max="8" required></label>
+<label>包数上限<input type="number" id="Limit" value="4000" min="1" max="8000" required></label>
+<label class="row"><input type="checkbox" id="Errors">只抓异常</label>
+<label class="row"><input type="checkbox" id="Notify">突发异常告警</label>
+</fieldset>
+<div class="row wrap"><button class="btn primary" id="start">开始抓包</button>
+<button type="button" class="btn danger" id="stop" disabled>停止</button>
+<button type="button" class="btn" id="clear">清空</button>
+<a class="btn" href="api/export.pcap" download="capture.pcap">导出 PCAP</a>
+<span class="muted" id="summary"></span></div>
+</form>
+<div role="alert" id="error"></div>
+</section>
+<section class="card stack">
+<div class="row wrap"><button class="btn primary" id="radar">连接透视</button><button class="btn" id="inspect">逐包分析</button><small class="muted" id="hits"></small></div>
+<div class="filters">
+<input id="device" placeholder="筛选设备名、IP 或 MAC" aria-label="筛选设备">
+<input id="domain" placeholder="筛选域名" aria-label="筛选域名">
+<select id="proto" aria-label="筛选协议"><option value="">所有协议</option></select>
+<label class="row"><input type="checkbox" id="bad">仅看异常</label>
+</div>
+<div id="overview" class="scroll"></div>
+<div id="analyzer" hidden>
+<div class="scroll" id="packets"></div>
+<div class="row wrap"><button class="btn" id="prev">上一页</button><span id="page"></span><button class="btn" id="next">下一页</button></div>
+<div class="split"><div id="tree">选择一个包查看协议层</div><pre id="hex"></pre></div>
+</div>
+</section>
+<aside class="hint amber">仅在获授权的网络使用。抓包和导出可能含敏感明文，开始新会话将替换旧数据。筛选只影响显示，导出包含整个内存环。<br>
+保留原厂 FFE/NPU。br0 通常可见部分 DNS、TCP 握手、TLS / QUIC SNI、HTTP、ARP、DHCP、ICMP 和插件流量。直连大流中段可能绕过 CPU，抓包会占用资源，繁忙时可能丢包。HTTPS 正文保持加密，不做 MITM。</aside>
+</main></body></html>
