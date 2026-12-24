@@ -47,9 +47,25 @@ decompress_xz() {
     try_xz /bin/busybox xzcat
 }
 
+stamp_file="$cache_dir/net-capture.stamp"
+calc_stamp() {
+  for sum in sha256sum md5sum; do
+    if line="$("$sum" < "$1" 2>/dev/null)" && [ -n "$line" ]; then
+      printf '%s\n' "${line%% *}"
+      return 0
+    fi
+  done
+  return 1
+}
+
 has_cksum=0
 if command -v cksum >/dev/null 2>&1; then
   has_cksum=1
+fi
+
+pkg_stamp=""
+if [ "$has_cksum" -eq 0 ]; then
+  pkg_stamp="$(calc_stamp net-capture.xz || true)"
 fi
 
 need_unpack=1
@@ -58,7 +74,7 @@ if [ -x "$dst" ] && [ -s "$dst" ]; then
     if [ "$(cksum < "$dst")" = "$(cat net-capture.cksum)" ]; then
       need_unpack=0
     fi
-  else
+  elif [ -n "$pkg_stamp" ] && [ -f "$stamp_file" ] && [ "$(cat "$stamp_file" 2>/dev/null || true)" = "$pkg_stamp" ]; then
     need_unpack=0
   fi
 fi
@@ -75,6 +91,13 @@ if [ "$need_unpack" -eq 1 ]; then
   fi
   chmod 700 "$tmp"
   mv -f "$tmp" "$dst"
+  if [ "$has_cksum" -eq 0 ]; then
+    if [ -n "$pkg_stamp" ]; then
+      printf '%s\n' "$pkg_stamp" > "$stamp_file"
+    else
+      rm -f "$stamp_file"
+    fi
+  fi
 fi
 
 export GOMEMLIMIT="${GOMEMLIMIT:-42MiB}" GOMAXPROCS="${GOMAXPROCS:-1}"
