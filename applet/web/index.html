@@ -14,7 +14,7 @@
 <div class="row between wrap"><h1>全屋抓包分析</h1><span class="badge muted" id="state">连接中</span></div>
 <form id="capture" class="stack">
 <fieldset id="controls">
-<label>网卡<select id="Iface"><option>br0</option></select></label>
+<label>网卡<select id="Iface"></select></label>
 <label>局域网设备<select id="devices"><option value="">全部设备</option></select></label>
 <label>IP 或 MAC<input id="Client" placeholder="不限"></label>
 <label>协议<select id="Protocol"><option value="">全部</option><option>TCP</option><option>UDP</option><option>ICMP</option><option>DNS</option></select></label>
@@ -51,5 +51,5 @@
 </div>
 </section>
 <aside class="hint amber">仅在获授权的网络使用。抓包和导出可能含敏感明文，开始新会话将替换旧数据。筛选只影响显示，导出包含整个内存环。<br>
-保留原厂 FFE/NPU。br0 通常可见部分 DNS、TCP 握手、TLS / QUIC SNI、HTTP、ARP、DHCP、ICMP 和插件流量。直连大流中段可能绕过 CPU，抓包会占用资源，繁忙时可能丢包。HTTPS 正文保持加密，不做 MITM。</aside>
+保留原厂 FFE/NPU。LAN 桥接口（如 br0 / br-lan）通常可见部分 DNS、TCP 握手、TLS / QUIC SNI、HTTP、ARP、DHCP、ICMP 和插件流量。直连大流中段可能绕过 CPU，抓包会占用资源，繁忙时可能丢包。HTTPS 正文保持加密，不做 MITM。</aside>
 </main></body></html>
