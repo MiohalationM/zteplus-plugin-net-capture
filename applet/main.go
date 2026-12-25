@@ -43,10 +43,17 @@ func adminAddr() string {
 }
 
 func lanBridge() string {
-	if v := strings.TrimSpace(os.Getenv("RPKG_LAN_BRIDGE")); v != "" {
-		return v
+	s := strings.TrimSpace(os.Getenv("RPKG_LAN_BRIDGE"))
+	if s == "" || len(s) > 15 || s == "lo" || s == "any" || s[0] == '-' || s[0] == '.' {
+		return "br0"
 	}
-	return "br0"
+	for i := 0; i < len(s); i++ {
+		b := s[i]
+		if !(b >= 'a' && b <= 'z' || b >= 'A' && b <= 'Z' || b >= '0' && b <= '9' || b == '_' || b == '-' || b == '.') {
+			return "br0"
+		}
+	}
+	return s
 }
 
 func isLANBridge(name string) bool {

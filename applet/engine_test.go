@@ -203,3 +203,21 @@ func TestAlert(t *testing.T) {
 		t.Fatal()
 	}
 }
+
+func TestDefaultBridge(t *testing.T) {
+	t.Setenv("RPKG_LAN_BRIDGE", "")
+	if got := lanBridge(); got != "br0" {
+		t.Fatal(got)
+	}
+	t.Setenv("RPKG_LAN_BRIDGE", "br-lan")
+	var c Config
+	if err := c.check(); err != nil || c.Iface != "br-lan" {
+		t.Fatal(err, c.Iface)
+	}
+	for _, bad := range []string{"lo", "any", "-eth0", ".br0", "br0;id", "0123456789abcdef"} {
+		t.Setenv("RPKG_LAN_BRIDGE", bad)
+		if got := lanBridge(); got != "br0" {
+			t.Fatal(bad, got)
+		}
+	}
+}
